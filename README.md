@@ -100,6 +100,19 @@ docker compose up -d --build
 
 The host storage directory must be writable by uid 1000, or set `user:` in the compose file.
 
+### Building & pushing the image
+
+`build-image.sh` builds the image with `docker-compose.build.yml` and pushes it to a registry, the same way as FMS-Backend:
+
+```bash
+./build-image.sh                                # → localhost:5080/online-drive:latest (build + push)
+./build-image.sh -u registry.example.com -t 1.2.0
+./build-image.sh -n                             # build only, don't push
+COMPOSE="podman compose" ./build-image.sh       # use Podman instead of Docker
+```
+
+`docker-compose.yml` references the same `${URL}/online-drive:${TAG}` image, so on a server you can run `URL=… TAG=… docker compose pull && docker compose up -d` instead of building there.
+
 Without compose:
 
 ```bash
@@ -118,7 +131,7 @@ src/server/           server-only code (*.server.ts are import-protected from th
   migrate.server.ts   create-database / migrate / status (shared with the CLI)
   db/schema.ts        users, sessions, download_tokens
   auth.server.ts      scrypt passwords, sessions, login rate limiting
-  storage.server.ts   filesystem access (path-traversal and symlink-escape safe)
+  storage.server.ts   filesystem access (path-traversal safe; follows symlinks)
   fns/                server functions (auth, users, drive)
 src/routes/
   _authed/drive.$.tsx the drive UI (folder path = URL splat)

@@ -17,3 +17,5 @@ Dockerfile
 .dockerignore
 docker-compose.yml
 README.md
+docker-compose.build.yml
+build-image.sh

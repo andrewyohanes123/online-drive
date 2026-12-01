@@ -1,7 +1,8 @@
 services:
   online-drive:
     build: .
-    image: online-drive:latest
+    # same name ./build-image.sh pushes, so a server can `docker compose pull && docker compose up -d`
+    image: ${URL:-localhost:5080}/online-drive:${TAG:-latest}
     restart: unless-stopped
     ports:
       - '3000:3000'

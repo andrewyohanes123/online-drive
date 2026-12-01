@@ -1,0 +1,12 @@
+# Build-only compose file: builds the production image and tags it for a registry.
+# Used by ./build-image.sh, which sets:
+#   URL  registry host[:port]   (default localhost:5080)
+#   TAG  image tag              (default latest)
+#
+# Run-time settings (ports, volumes, env) live in docker-compose.yml.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${URL:-localhost:5080}/online-drive:${TAG:-latest}
