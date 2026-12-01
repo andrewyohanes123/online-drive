@@ -1,0 +1,60 @@
+{
+  "name": "online-drive",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "scripts": {
+    "dev": "rsbuild dev --port 3000",
+    "generate-routes": "rsbuild build",
+    "build": "rsbuild build",
+    "start": "srvx --prod -s ../client dist/server/index.js",
+    "preview": "rsbuild preview",
+    "lint": "eslint",
+    "format": "prettier --write . && eslint --fix",
+    "check": "prettier --check .",
+    "db:create": "node scripts/db.ts create",
+    "db:migrate": "node scripts/db.ts migrate",
+    "db:status": "node scripts/db.ts status",
+    "db:setup": "node scripts/db.ts setup",
+    "db:generate": "drizzle-kit generate",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mantine/core": "^9.8.3",
+    "@mantine/dropzone": "^9.8.3",
+    "@mantine/form": "^9.8.3",
+    "@mantine/hooks": "^9.8.3",
+    "@mantine/modals": "^9.8.3",
+    "@mantine/notifications": "^9.8.3",
+    "@tabler/icons-react": "^3.54.0",
+    "@tanstack/react-router": "1.170.46",
+    "@tanstack/react-start": "1.170.0",
+    "drizzle-orm": "^0.45.4",
+    "mime": "^4.1.2",
+    "postgres": "^4.2.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "srvx": "^0.12.7",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@rsbuild/core": "^2.1.13",
+    "@rsbuild/plugin-react": "^2.1.0",
+    "@tanstack/eslint-config": "0.5.0",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^9.20.0",
+    "postcss": "^8.5.34",
+    "postcss-preset-mantine": "^1.18.0",
+    "postcss-simple-vars": "^7.0.1",
+    "prettier": "^3.8.1",
+    "typescript": "^6.0.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

@@ -1,0 +1,25 @@
+services:
+  online-drive:
+    build: .
+    image: online-drive:latest
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    # DB_USER / DB_PASS / DB_NAME (and optional tuning vars) come from your .env
+    env_file: .env
+    environment:
+      # Postgres runs on the host machine, not in this compose file
+      DB_HOST: host.docker.internal
+      STORAGE_ROOT: /data
+      # COOKIE_SECURE: 'true'   # enable when served behind HTTPS
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      # the drive itself: plain files & folders, browsable on the host
+      - ./storage:/data
+      # Symlinks inside ./storage that point elsewhere (e.g. storage/Media -> /mnt/media)
+      # need their target mounted at the same absolute path:
+      # - /mnt/media:/mnt/media
+    # The container runs as uid 1000 ("node"). If your storage dir is owned by
+    # someone else, match it here:
+    # user: '1000:1000'

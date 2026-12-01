@@ -1,0 +1,264 @@
+@import '@mantine/core/styles.css';
+@import '@mantine/dropzone/styles.css';
+@import '@mantine/notifications/styles.css';
+
+html,
+body {
+  height: 100%;
+}
+
+.drive-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-text {
+  white-space: pre;
+  font-size: var(--mantine-font-size-xs);
+}
+
+/* ---- list view ------------------------------------------------------------ */
+
+/*
+ * `overflow: clip` (not hidden) trims the square header/row backgrounds to the rounded
+ * corners WITHOUT turning the wrapper into a scroll container, so the sticky header keeps
+ * sticking to the page.
+ */
+.drive-table-wrap {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  overflow: clip;
+  background-color: var(--mantine-color-body);
+}
+
+.drive-table-wrap table {
+  margin: 0;
+}
+
+.drive-table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.drive-row {
+  cursor: default;
+  user-select: none;
+}
+
+.drive-row:hover {
+  background-color: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-6)
+  );
+}
+
+.drive-row[data-selected] {
+  background-color: light-dark(
+    var(--mantine-color-blue-0),
+    var(--mantine-color-dark-5)
+  );
+}
+
+/* ---- grid view ------------------------------------------------------------ */
+
+.drive-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-body);
+  overflow: clip;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+
+.drive-card:hover {
+  border-color: light-dark(
+    var(--mantine-color-gray-4),
+    var(--mantine-color-dark-3)
+  );
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+.drive-card[data-selected] {
+  border-color: var(--mantine-color-blue-filled);
+  background-color: light-dark(
+    var(--mantine-color-blue-0),
+    var(--mantine-color-dark-6)
+  );
+}
+
+/* selection checkbox: shown on hover/focus, when selected, or while anything is selected */
+.drive-card-check {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.drive-card:hover .drive-card-check,
+.drive-card:focus-within .drive-card-check,
+.drive-card[data-selected] .drive-card-check,
+.drive-card[data-selection-mode] .drive-card-check {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .drive-card-check {
+    opacity: 1;
+  }
+}
+
+/* folder card: [icon|checkbox] name ⋮ */
+.drive-card--folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px 8px 12px;
+}
+
+.drive-card-slot {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+}
+
+.drive-card-slot > svg {
+  transition: opacity 120ms ease;
+}
+
+.drive-card--folder .drive-card-check {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.drive-card--folder:hover .drive-card-slot > svg,
+.drive-card--folder:focus-within .drive-card-slot > svg,
+.drive-card--folder[data-selected] .drive-card-slot > svg,
+.drive-card--folder[data-selection-mode] .drive-card-slot > svg {
+  opacity: 0;
+}
+
+.drive-card-link {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* file card: thumbnail on top, name + menu below */
+.drive-card-thumb {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background-color: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-6)
+  );
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  overflow: hidden;
+}
+
+.drive-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.drive-card-check--overlay {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+}
+
+.drive-card-check--overlay input {
+  box-shadow: var(--mantine-shadow-xs);
+}
+
+.drive-card-footer {
+  padding: 8px 6px 8px 10px;
+}
+
+/* ---- symlink badge ------------------------------------------------------ */
+
+.link-badge {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+
+/* ---- sidebar folder tree ------------------------------------------------ */
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  padding-right: 6px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.tree-row:hover {
+  background-color: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-6)
+  );
+}
+
+.tree-row[data-selected] {
+  background-color: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+}
+
+.tree-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+  color: inherit;
+}
+
+.tree-icon {
+  flex: none;
+  color: var(--mantine-color-yellow-6);
+}
+
+.tree-chevron,
+.crumb-chevron {
+  transition: transform 150ms ease;
+}
+
+.tree-chevron[data-expanded],
+.crumb-chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+/* keyboard focus is on the <li role="treeitem"> that wraps each row */
+[role='treeitem']:focus-visible > .tree-row {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+[role='treeitem']:focus {
+  outline: none;
+}
+
+/* ---- breadcrumbs ---------------------------------------------------------- */
+
+.crumbs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
