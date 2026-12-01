@@ -18,8 +18,11 @@ services:
     volumes:
       # the drive itself: plain files & folders, browsable on the host
       - ./storage:/data
-      # Symlinks inside ./storage that point elsewhere (e.g. storage/Media -> /mnt/media)
-      # need their target mounted at the same absolute path:
+      # Extra folders outside ./storage. Symlinks are resolved INSIDE the container,
+      # so `ln -s /mnt/media storage/Media` alone shows up as "Link target unavailable".
+      # Either mount the folder straight into the drive (no symlink needed):
+      # - /mnt/media:/data/Media
+      # or keep the symlink and mount its target at the same absolute path:
       # - /mnt/media:/mnt/media
     # The container runs as uid 1000 ("node"). If your storage dir is owned by
     # someone else, match it here:

@@ -262,3 +262,25 @@ body {
   padding: 0;
   min-width: 0;
 }
+
+/* ---- broken symlinks ------------------------------------------------------ */
+
+.broken-link-info {
+  flex: none;
+  color: var(--mantine-color-orange-text);
+  cursor: help;
+  border-radius: var(--mantine-radius-xs);
+}
+
+.broken-link-info:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.drive-row[data-broken] {
+  cursor: default;
+}
+
+.drive-card[data-broken] .drive-card-thumb {
+  cursor: default;
+}

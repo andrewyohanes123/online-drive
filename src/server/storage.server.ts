@@ -6,7 +6,12 @@ import { pipeline } from 'node:stream/promises'
 import type { Readable } from 'node:stream'
 import mime from 'mime'
 import { env } from './env.server'
-import type { DirListing, DriveEntry, FolderNode } from '#/lib/types'
+import type {
+  BrokenReason,
+  DirListing,
+  DriveEntry,
+  FolderNode,
+} from '#/lib/types'
 
 /** Internal scratch dir for in-flight uploads (same filesystem → atomic moves). Hidden from the UI. */
 export const TMP_DIR = '.online-drive-tmp'
@@ -33,6 +38,7 @@ export function storageRoot(): Promise<string> {
       const root = env().STORAGE_ROOT
       await fs.mkdir(path.join(root, TMP_DIR), { recursive: true })
       void cleanupStaleTmp(root)
+      void reportBrokenTopLevelLinks(root)
       return fs.realpath(root)
     })()
     rootReady.catch(() => {
@@ -50,6 +56,65 @@ async function cleanupStaleTmp(root: string) {
       const p = path.join(dir, name)
       const st = await fs.stat(p).catch(() => null)
       if (st && st.mtimeMs < cutoff) await fs.rm(p, { force: true })
+    }
+  } catch {
+    // best effort
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Broken symlinks
+//
+// A symlink is resolved by the filesystem the *server* sees. In Docker that is the
+// container: a link to /mnt/media (or a relative link leaving the storage dir) is broken
+// unless that path is mounted into the container too. Such links are listed as
+// "unavailable" and logged once so the operator can see why.
+// ---------------------------------------------------------------------------
+
+function brokenReason(err: unknown): BrokenReason {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code
+  if (code === 'ENOENT' || code === 'ENOTDIR') return 'missing'
+  if (code === 'EACCES' || code === 'EPERM') return 'denied'
+  if (code === 'ELOOP') return 'loop'
+  return 'error'
+}
+
+const REASON_TEXT: Record<BrokenReason, string> = {
+  missing: 'target not found',
+  denied: 'permission denied',
+  loop: 'symlink loop',
+  error: 'target unreadable',
+}
+
+const warnedBrokenLinks = new Set<string>()
+
+function warnBrokenLink(
+  relPath: string,
+  target: string,
+  reason: BrokenReason,
+): void {
+  const key = `${relPath}\0${target}\0${reason}`
+  if (warnedBrokenLinks.has(key)) return
+  warnedBrokenLinks.add(key)
+  console.warn(
+    `[storage] broken symlink "${relPath}" -> ${target} (${REASON_TEXT[reason]} inside this server). ` +
+      'In Docker the target must be mounted into the container and readable by uid 1000 — see README "Symbolic links".',
+  )
+}
+
+/** Startup check: surface broken links in the logs before anyone opens the folder. */
+async function reportBrokenTopLevelLinks(root: string) {
+  try {
+    const dirents = await fs.readdir(root, { withFileTypes: true })
+    for (const d of dirents) {
+      if (!d.isSymbolicLink()) continue
+      const abs = path.join(root, d.name)
+      try {
+        await fs.stat(abs)
+      } catch (err) {
+        const target = await fs.readlink(abs).catch(() => '?')
+        warnBrokenLink(d.name, target, brokenReason(err))
+      }
     }
   } catch {
     // best effort
@@ -139,7 +204,10 @@ export function mimeFor(name: string): string | null {
 // Read
 // ---------------------------------------------------------------------------
 
-export async function listDir(rel: string): Promise<DirListing> {
+export async function listDir(
+  rel: string,
+  opts: { includeLinkTargets?: boolean } = {},
+): Promise<DirListing> {
   const segments = splitRel(rel)
   const relPath = segments.join('/')
   const abs = await resolveSafe(relPath)
@@ -158,21 +226,41 @@ export async function listDir(rel: string): Promise<DirListing> {
     dirents.map(async (d): Promise<DriveEntry | null> => {
       if (segments.length === 0 && d.name === TMP_DIR) return null
       const childAbs = path.join(abs, d.name)
+      const childPath = relPath ? `${relPath}/${d.name}` : d.name
       try {
-        const st = await fs.stat(childAbs) // follows links; broken links throw → hidden
+        const st = await fs.stat(childAbs) // follows links
         const isDir = st.isDirectory()
         if (!isDir && !st.isFile()) return null
         return {
           name: d.name,
-          path: relPath ? `${relPath}/${d.name}` : d.name,
+          path: childPath,
           type: isDir ? 'folder' : 'file',
           size: isDir ? 0 : st.size,
           modifiedAt: st.mtimeMs,
           mime: isDir ? null : mimeFor(d.name),
           isLink: d.isSymbolicLink(),
         }
-      } catch {
-        return null // broken symlink, permission denied, vanished, …
+      } catch (err) {
+        if (!d.isSymbolicLink()) return null // vanished / unreadable plain entry
+        // broken link: list it (flagged) instead of silently hiding it
+        const [target, lst] = await Promise.all([
+          fs.readlink(childAbs).catch(() => '?'),
+          fs.lstat(childAbs).catch(() => null),
+        ])
+        const reason = brokenReason(err)
+        warnBrokenLink(childPath, target, reason)
+        return {
+          name: d.name,
+          path: childPath,
+          type: 'file',
+          size: 0,
+          modifiedAt: lst?.mtimeMs ?? 0,
+          mime: null,
+          isLink: true,
+          broken: reason,
+          // host paths are only revealed to admins
+          linkTarget: opts.includeLinkTargets ? target : undefined,
+        }
       }
     }),
   )

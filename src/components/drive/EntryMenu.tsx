@@ -36,7 +36,9 @@ export function EntryMenu({
   actions: EntryActions
   variant?: ActionIconProps['variant']
 }) {
-  const isFile = entry.type === 'file'
+  const broken = !!entry.broken
+  // a broken link can't be opened/downloaded/moved meaningfully: only rename or remove it
+  const isFile = entry.type === 'file' && !broken
   return (
     <Menu position="bottom-end" withinPortal shadow="md" width={220}>
       <Menu.Target>
@@ -78,12 +80,14 @@ export function EntryMenu({
         >
           Rename
         </Menu.Item>
-        <Menu.Item
-          leftSection={<IconArrowsMove size={16} />}
-          onClick={() => actions.move(entry)}
-        >
-          Move
-        </Menu.Item>
+        {!broken && (
+          <Menu.Item
+            leftSection={<IconArrowsMove size={16} />}
+            onClick={() => actions.move(entry)}
+          >
+            Move
+          </Menu.Item>
+        )}
         <Menu.Item
           color="red"
           leftSection={<IconTrash size={16} />}

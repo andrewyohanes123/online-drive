@@ -9,7 +9,7 @@ import {
 } from '@mantine/core'
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
 import { EntryMenu } from './EntryMenu'
-import { FileIcon, LinkBadge } from './FileIcon'
+import { BrokenLinkInfo, FileIcon, LinkBadge } from './FileIcon'
 import type { EntryActions, SortKey, SortState } from './EntryMenu'
 import { AnchorLink } from '#/components/links'
 import { formatBytes, formatDate } from '#/lib/format'
@@ -125,6 +125,7 @@ export function FileTable({
                 key={entry.path}
                 className="drive-row"
                 data-selected={isSelected || undefined}
+                data-broken={entry.broken ? true : undefined}
                 onDoubleClick={() => actions.open(entry)}
               >
                 <Table.Td>
@@ -137,7 +138,11 @@ export function FileTable({
                 <Table.Td maw={0} w="100%">
                   <Group gap="sm" wrap="nowrap">
                     <FileIcon entry={entry} />
-                    {entry.type === 'folder' ? (
+                    {entry.broken ? (
+                      <Text size="sm" c="dimmed" className="drive-name">
+                        {entry.name}
+                      </Text>
+                    ) : entry.type === 'folder' ? (
                       <AnchorLink
                         to="/drive/$"
                         params={{ _splat: entry.path }}
@@ -161,12 +166,18 @@ export function FileTable({
                         {entry.name}
                       </Anchor>
                     )}
-                    {entry.isLink && <LinkBadge />}
+                    {entry.broken ? (
+                      <BrokenLinkInfo entry={entry} />
+                    ) : (
+                      entry.isLink && <LinkBadge />
+                    )}
                   </Group>
                 </Table.Td>
                 <Table.Td visibleFrom="sm">
                   <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-                    {entry.type === 'folder' ? '—' : formatBytes(entry.size)}
+                    {entry.type === 'folder' || entry.broken
+                      ? '—'
+                      : formatBytes(entry.size)}
                   </Text>
                 </Table.Td>
                 <Table.Td visibleFrom="md">

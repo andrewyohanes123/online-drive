@@ -134,7 +134,8 @@ function DriveView({
   }, [entries, filter, sort])
 
   const files = useMemo(
-    () => visible.filter((e) => e.type === 'file'),
+    // previewable files (broken links have nothing to show)
+    () => visible.filter((e) => e.type === 'file' && !e.broken),
     [visible],
   )
   const selectedEntries = visible.filter((e) => selected.has(e.path))
@@ -190,6 +191,7 @@ function DriveView({
 
   const actions: EntryActions = {
     open: (entry) => {
+      if (entry.broken) return
       if (entry.type === 'folder') {
         void router.navigate({ to: '/drive/$', params: { _splat: entry.path } })
       } else {
@@ -204,7 +206,9 @@ function DriveView({
   }
 
   const singleFile =
-    selectedEntries.length === 1 && selectedEntries[0].type === 'file'
+    selectedEntries.length === 1 &&
+    selectedEntries[0].type === 'file' &&
+    !selectedEntries[0].broken
       ? selectedEntries[0]
       : null
 

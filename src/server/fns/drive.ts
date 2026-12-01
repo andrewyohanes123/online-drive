@@ -14,7 +14,11 @@ const relPaths = z.array(relPath).min(1).max(1000)
 export const listDir = createServerFn({ method: 'GET' })
   .middleware([authMiddleware])
   .validator(z.object({ path: relPath }))
-  .handler(({ data }) => storage.listDir(data.path))
+  .handler(({ data, context }) =>
+    storage.listDir(data.path, {
+      includeLinkTargets: context.user.role === 'admin',
+    }),
+  )
 
 /**
  * Subfolders of several folders in one round trip (folder tree, breadcrumb menus).

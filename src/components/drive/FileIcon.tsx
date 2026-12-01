@@ -1,4 +1,4 @@
-import { Tooltip } from '@mantine/core'
+import { Group, Text, Tooltip } from '@mantine/core'
 import {
   IconFile,
   IconFileCode,
@@ -9,13 +9,14 @@ import {
   IconFileZip,
   IconFolderFilled,
   IconLink,
+  IconLinkOff,
   IconMovie,
   IconMusic,
   IconPhoto,
   IconPresentation,
 } from '@tabler/icons-react'
 import { extensionOf, previewKind } from '#/lib/file-types'
-import type { DriveEntry } from '#/lib/types'
+import type { BrokenReason, DriveEntry } from '#/lib/types'
 
 /** Marks entries that are symbolic links (content lives wherever the link points). */
 export function LinkBadge({ size = 14 }: { size?: number }) {
@@ -27,6 +28,58 @@ export function LinkBadge({ size = 14 }: { size?: number }) {
         aria-label="Symbolic link"
         className="link-badge"
       />
+    </Tooltip>
+  )
+}
+
+const BROKEN_REASON: Record<BrokenReason, string> = {
+  missing: "its target doesn't exist on the server",
+  denied: "the server isn't allowed to read its target",
+  loop: 'it points back to itself (symlink loop)',
+  error: "its target can't be read by the server",
+}
+
+/** Explanation for a link the server can't follow (admins also get the target path). */
+export function brokenLinkMessage(
+  entry: Pick<DriveEntry, 'broken' | 'linkTarget'>,
+): string {
+  const why = BROKEN_REASON[entry.broken ?? 'error']
+  const target = entry.linkTarget ? ` It points to ${entry.linkTarget}.` : ''
+  return (
+    `This link is unavailable: ${why}.${target} ` +
+    'If the drive runs in Docker, the target must also be mounted into the container.'
+  )
+}
+
+/** "Link target unavailable" marker with an explanatory tooltip. */
+export function BrokenLinkInfo({
+  entry,
+  label = 'Link target unavailable',
+}: {
+  entry: Pick<DriveEntry, 'broken' | 'linkTarget'>
+  /** visible text next to the icon (the full explanation is in the tooltip) */
+  label?: string
+}) {
+  return (
+    <Tooltip
+      label={brokenLinkMessage(entry)}
+      multiline
+      w={300}
+      withinPortal
+      events={{ hover: true, focus: true, touch: true }}
+    >
+      <Group
+        gap={4}
+        wrap="nowrap"
+        tabIndex={0}
+        className="broken-link-info"
+        aria-label={brokenLinkMessage(entry)}
+      >
+        <IconLinkOff size={14} aria-hidden />
+        <Text size="xs" span className="drive-name">
+          {label}
+        </Text>
+      </Group>
     </Tooltip>
   )
 }
@@ -51,9 +104,13 @@ export function FileIcon({
   entry,
   size = 20,
 }: {
-  entry: Pick<DriveEntry, 'type' | 'name' | 'mime'>
+  entry: Pick<DriveEntry, 'type' | 'name' | 'mime'> &
+    Partial<Pick<DriveEntry, 'broken'>>
   size?: number
 }) {
+  if (entry.broken) {
+    return <IconLinkOff size={size} color="var(--mantine-color-orange-6)" />
+  }
   if (entry.type === 'folder') {
     return (
       <IconFolderFilled size={size} color="var(--mantine-color-yellow-5)" />

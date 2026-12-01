@@ -20,8 +20,29 @@ Symlinks inside the storage directory are followed wherever they point. You can 
 - Linked entries are marked with a link icon. Deleting a link entry removes only the link, never what it points to.
 - Uploads into a linked folder on another disk work. They're copied across instead of hard-linked.
 - Moving a link whose target is a _relative_ path (`ln -s ../x`) to a different depth breaks it. Prefer absolute targets.
-- Broken links are hidden.
-- **Docker:** an absolute link target must also exist _inside_ the container. Mount it at the same path (see `docker-compose.yml`) and make sure uid 1000 can write to it.
+- A link the server can't follow is still listed, marked **"Link target unavailable"**. Hover it to see why; admins also see the target path. It can only be renamed or deleted. The server also logs each one once, including a scan at startup: `[storage] broken symlink "Media" -> /mnt/media (target not found inside this server) …`.
+
+### Symlinks in Docker
+
+A symlink is resolved by the **container's** filesystem, not the host's. The container only sees what you mount, normally just `./storage → /data`. So on the host `storage/Media -> /mnt/media` works, but inside the container `/mnt/media` doesn't exist and the link shows as unavailable. A relative link that leaves the storage folder (`-> ../media`) breaks the same way. Links that stay inside the storage folder work everywhere.
+
+Pick one fix in `docker-compose.yml` under `volumes:`, then run `docker compose up -d`:
+
+1. **Mount the folder directly. No symlink needed** (simplest):
+
+   ```yaml
+   - /mnt/media:/data/Media
+   ```
+
+   Remove the `storage/Media` symlink first: a mount point can't be a symlink.
+
+2. **Keep the symlink**, and mount its target at the _same absolute path_. This only works for absolute links (`ln -s /mnt/media …`, not `../media`):
+
+   ```yaml
+   - /mnt/media:/mnt/media
+   ```
+
+Either way the container runs as uid 1000 (`node`), which needs read access (and write access, to change files) on the target. Otherwise the link shows as unavailable with "permission denied". Fix the ownership or permissions, or set `user:` in the compose file.
 
 ## How the download links work
 

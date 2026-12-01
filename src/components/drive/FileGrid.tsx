@@ -17,7 +17,7 @@ import {
 } from '@tabler/icons-react'
 import { useState } from 'react'
 import { EntryMenu } from './EntryMenu'
-import { FileIcon, LinkBadge } from './FileIcon'
+import { BrokenLinkInfo, FileIcon, LinkBadge } from './FileIcon'
 import type { EntryActions, SortKey, SortState } from './EntryMenu'
 import { AnchorLink } from '#/components/links'
 import { previewKind } from '#/lib/file-types'
@@ -177,14 +177,22 @@ function FileCard({
       className="drive-card drive-card--file"
       data-selected={selected || undefined}
       data-selection-mode={selectionMode || undefined}
+      data-broken={entry.broken ? true : undefined}
     >
-      <UnstyledButton
-        className="drive-card-thumb"
-        onClick={() => actions.open(entry)}
-        aria-label={`Preview ${entry.name}`}
-      >
-        <Thumbnail entry={entry} />
-      </UnstyledButton>
+      {entry.broken ? (
+        // nothing to open: the link's target isn't reachable from the server
+        <div className="drive-card-thumb">
+          <FileIcon entry={entry} size={44} />
+        </div>
+      ) : (
+        <UnstyledButton
+          className="drive-card-thumb"
+          onClick={() => actions.open(entry)}
+          aria-label={`Preview ${entry.name}`}
+        >
+          <Thumbnail entry={entry} />
+        </UnstyledButton>
+      )}
       <Checkbox
         className="drive-card-check drive-card-check--overlay"
         size="sm"
@@ -198,12 +206,16 @@ function FileCard({
           <Text size="sm" fw={500} className="drive-name" title={entry.name}>
             {entry.name}
           </Text>
-          <Group gap={4} wrap="nowrap">
-            <Text size="xs" c="dimmed">
-              {formatBytes(entry.size)}
-            </Text>
-            {entry.isLink && <LinkBadge size={12} />}
-          </Group>
+          {entry.broken ? (
+            <BrokenLinkInfo entry={entry} label="Unavailable" />
+          ) : (
+            <Group gap={4} wrap="nowrap">
+              <Text size="xs" c="dimmed">
+                {formatBytes(entry.size)}
+              </Text>
+              {entry.isLink && <LinkBadge size={12} />}
+            </Group>
+          )}
         </div>
         <EntryMenu entry={entry} actions={actions} />
       </Group>
