@@ -1,6 +1,7 @@
 @import '@mantine/core/styles.css';
 @import '@mantine/dropzone/styles.css';
 @import '@mantine/notifications/styles.css';
+@import '@mantine/spotlight/styles.css';
 
 html,
 body {
@@ -16,6 +17,22 @@ body {
 .preview-text {
   white-space: pre;
   font-size: var(--mantine-font-size-xs);
+}
+
+/* ---- drive page ----------------------------------------------------------- */
+
+/* fill the viewport so blank space below the listing still gets the right-click menu */
+.drive-page {
+  min-height: calc(
+    100dvh - var(--app-shell-header-offset, 0rem) - 2 *
+      var(--app-shell-padding, 0rem)
+  );
+}
+
+.drive-surface {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ---- list view ------------------------------------------------------------ */
@@ -283,4 +300,112 @@ body {
 
 .drive-card[data-broken] .drive-card-thumb {
   cursor: default;
+}
+
+/* ---- drag & drop ---------------------------------------------------------- */
+
+.drive-row[draggable='true'],
+.drive-card[draggable='true'] {
+  -webkit-user-drag: element;
+}
+
+/* entries being dragged / cut to the clipboard */
+[data-dragging],
+[data-cut] {
+  opacity: 0.45;
+}
+
+/* a folder (row, card, sidebar node, breadcrumb) under the pointer that accepts the drop */
+[data-drop-over] {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+  background-color: var(--mantine-primary-color-light) !important;
+}
+
+[data-drop-over='copy'] {
+  outline-color: var(--mantine-color-teal-filled);
+  background-color: var(--mantine-color-teal-light) !important;
+}
+
+/* "Move here" / "Copy here" badge on list rows (name cell) and grid folder cards */
+.drive-row[data-drop-over] > td:nth-child(2),
+.drive-card[data-drop-over] {
+  position: relative;
+}
+
+.drive-row[data-drop-over] > td:nth-child(2)::after,
+.drive-card[data-drop-over]::after {
+  content: 'Move here';
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 8px;
+  border-radius: var(--mantine-radius-xl);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  color: var(--mantine-color-white);
+  background-color: var(--mantine-primary-color-filled);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.drive-card[data-drop-over]::after {
+  right: 44px; /* left of the ⋮ button */
+}
+
+.drive-row[data-drop-over='copy'] > td:nth-child(2)::after,
+.drive-card[data-drop-over='copy']::after {
+  content: 'Copy here';
+  background-color: var(--mantine-color-teal-filled);
+}
+
+.crumb-link[data-drop-over] {
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* custom drag image (positioned off-screen; the browser snapshots it) */
+.drag-ghost {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  max-width: 260px;
+  padding: 6px 12px;
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-primary-color-filled);
+  color: var(--mantine-color-white);
+  font-family: var(--mantine-font-family);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* floating trash shown while dragging */
+.trash-drop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 26px;
+  border: 2px dashed var(--mantine-color-red-filled);
+  border-radius: var(--mantine-radius-xl);
+  background-color: var(--mantine-color-body);
+  color: var(--mantine-color-red-text);
+  box-shadow: var(--mantine-shadow-xl);
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.trash-drop * {
+  pointer-events: none; /* keep dragenter/leave on the container */
+}
+
+.trash-drop[data-over] {
+  transform: scale(1.08);
+  border-style: solid;
+  background-color: var(--mantine-color-red-filled);
+  color: var(--mantine-color-white);
 }

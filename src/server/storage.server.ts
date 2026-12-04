@@ -204,6 +204,54 @@ export function mimeFor(name: string): string | null {
 // Read
 // ---------------------------------------------------------------------------
 
+/**
+ * Builds the listing entry for one directory child (following symlinks). Broken links are
+ * returned flagged instead of hidden; vanished or special (socket, fifo, …) entries → null.
+ */
+async function statEntry(
+  abs: string,
+  name: string,
+  relPath: string,
+  isSymlink: boolean,
+  opts: { includeLinkTargets?: boolean },
+): Promise<DriveEntry | null> {
+  try {
+    const st = await fs.stat(abs) // follows links
+    const isDir = st.isDirectory()
+    if (!isDir && !st.isFile()) return null
+    return {
+      name,
+      path: relPath,
+      type: isDir ? 'folder' : 'file',
+      size: isDir ? 0 : st.size,
+      modifiedAt: st.mtimeMs,
+      mime: isDir ? null : mimeFor(name),
+      isLink: isSymlink,
+    }
+  } catch (err) {
+    if (!isSymlink) return null // vanished / unreadable plain entry
+    // broken link: list it (flagged) instead of silently hiding it
+    const [target, lst] = await Promise.all([
+      fs.readlink(abs).catch(() => '?'),
+      fs.lstat(abs).catch(() => null),
+    ])
+    const reason = brokenReason(err)
+    warnBrokenLink(relPath, target, reason)
+    return {
+      name,
+      path: relPath,
+      type: 'file',
+      size: 0,
+      modifiedAt: lst?.mtimeMs ?? 0,
+      mime: null,
+      isLink: true,
+      broken: reason,
+      // host paths are only revealed to admins
+      linkTarget: opts.includeLinkTargets ? target : undefined,
+    }
+  }
+}
+
 export async function listDir(
   rel: string,
   opts: { includeLinkTargets?: boolean } = {},
@@ -223,45 +271,15 @@ export async function listDir(
   }
 
   const entries = await Promise.all(
-    dirents.map(async (d): Promise<DriveEntry | null> => {
+    dirents.map((d) => {
       if (segments.length === 0 && d.name === TMP_DIR) return null
-      const childAbs = path.join(abs, d.name)
-      const childPath = relPath ? `${relPath}/${d.name}` : d.name
-      try {
-        const st = await fs.stat(childAbs) // follows links
-        const isDir = st.isDirectory()
-        if (!isDir && !st.isFile()) return null
-        return {
-          name: d.name,
-          path: childPath,
-          type: isDir ? 'folder' : 'file',
-          size: isDir ? 0 : st.size,
-          modifiedAt: st.mtimeMs,
-          mime: isDir ? null : mimeFor(d.name),
-          isLink: d.isSymbolicLink(),
-        }
-      } catch (err) {
-        if (!d.isSymbolicLink()) return null // vanished / unreadable plain entry
-        // broken link: list it (flagged) instead of silently hiding it
-        const [target, lst] = await Promise.all([
-          fs.readlink(childAbs).catch(() => '?'),
-          fs.lstat(childAbs).catch(() => null),
-        ])
-        const reason = brokenReason(err)
-        warnBrokenLink(childPath, target, reason)
-        return {
-          name: d.name,
-          path: childPath,
-          type: 'file',
-          size: 0,
-          modifiedAt: lst?.mtimeMs ?? 0,
-          mime: null,
-          isLink: true,
-          broken: reason,
-          // host paths are only revealed to admins
-          linkTarget: opts.includeLinkTargets ? target : undefined,
-        }
-      }
+      return statEntry(
+        path.join(abs, d.name),
+        d.name,
+        relPath ? `${relPath}/${d.name}` : d.name,
+        d.isSymbolicLink(),
+        opts,
+      )
     }),
   )
 
@@ -368,6 +386,128 @@ export async function listSubfolders(rel: string): Promise<Array<FolderNode>> {
     )
 }
 
+const SEARCH = {
+  /** results returned to the client */
+  maxResults: 50,
+  /** matches collected before the walk stops (then ranked and cut to maxResults) */
+  maxMatches: 200,
+  /** directory entries read before giving up */
+  maxScanned: 50_000,
+  maxDepth: 32,
+  timeBudgetMs: 2500,
+}
+
+export interface SearchResult {
+  results: Array<DriveEntry>
+  /** more matches exist than were returned */
+  more: boolean
+  /** the walk stopped early (time / size / depth limit), so matches may be missing */
+  truncated: boolean
+}
+
+/**
+ * Case-insensitive name search over the whole drive. Every whitespace-separated token of
+ * `query` must appear in the name. Breadth-first, so shallow matches are found first;
+ * symlinked folders are followed, and each real folder is walked at most once (no loops).
+ * Hard limits keep huge mounted trees from stalling the request.
+ */
+export async function searchEntries(
+  query: string,
+  opts: { includeLinkTargets?: boolean } = {},
+): Promise<SearchResult> {
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (tokens.length === 0) return { results: [], more: false, truncated: false }
+
+  const root = await storageRoot()
+  const deadline = Date.now() + SEARCH.timeBudgetMs
+  const visited = new Set<string>([root])
+  const matches: Array<DriveEntry> = []
+  // mutated from the concurrent workers below
+  const walk = { scanned: 0, truncated: false }
+
+  interface Dir {
+    abs: string
+    rel: string
+    /** symlink-resolved path, for loop detection */
+    real: string
+  }
+  let level: Array<Dir> = [{ abs: root, rel: '', real: root }]
+
+  for (let depth = 0; level.length > 0 && !walk.truncated; depth++) {
+    if (depth > SEARCH.maxDepth) {
+      walk.truncated = true
+      break
+    }
+    const next: Array<Dir> = []
+    await mapLimit(level, 16, async (dir) => {
+      if (walk.truncated) return
+      if (
+        Date.now() > deadline ||
+        walk.scanned >= SEARCH.maxScanned ||
+        matches.length >= SEARCH.maxMatches
+      ) {
+        walk.truncated = true
+        return
+      }
+      const dirents = await fs
+        .readdir(dir.abs, { withFileTypes: true })
+        .catch(() => [])
+      walk.scanned += dirents.length
+      for (const d of dirents) {
+        if (dir.rel === '' && d.name === TMP_DIR) continue
+        const abs = path.join(dir.abs, d.name)
+        const rel = dir.rel ? `${dir.rel}/${d.name}` : d.name
+        const isLink = d.isSymbolicLink()
+        const lower = d.name.toLowerCase()
+        if (tokens.every((t) => lower.includes(t))) {
+          const entry = await statEntry(abs, d.name, rel, isLink, opts)
+          if (entry) matches.push(entry)
+        }
+        if (d.isDirectory()) {
+          next.push({ abs, rel, real: path.join(dir.real, d.name) })
+        } else if (isLink) {
+          const st = await fs.stat(abs).catch(() => null)
+          if (!st?.isDirectory()) continue
+          const real = await fs.realpath(abs).catch(() => null)
+          if (real) next.push({ abs, rel, real })
+        }
+      }
+    })
+    level = next.filter((d) => {
+      if (visited.has(d.real)) return false
+      visited.add(d.real)
+      return true
+    })
+  }
+
+  const ranked = matches
+    .map((e) => {
+      const lower = e.name.toLowerCase()
+      return {
+        e,
+        rank:
+          lower === tokens.join(' ') ? 0 : lower.startsWith(tokens[0]) ? 1 : 2,
+        depth: e.path.split('/').length,
+      }
+    })
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        a.depth - b.depth ||
+        a.e.name.localeCompare(b.e.name, undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        }),
+    )
+    .map((r) => r.e)
+
+  return {
+    results: ranked.slice(0, SEARCH.maxResults),
+    more: ranked.length > SEARCH.maxResults,
+    truncated: walk.truncated,
+  }
+}
+
 /** Resolves a path that must be an existing regular file. */
 export async function resolveFile(rel: string) {
   const segments = splitRel(rel)
@@ -454,6 +594,80 @@ export async function moveEntries(rels: Array<string>, destRel: string) {
       await fs.rm(fromAbs, { recursive: true })
     }
   }
+}
+
+/**
+ * Copies entries into `destRel`, never overwriting (`report.pdf` → `report (1).pdf`, so
+ * copying into the same folder duplicates). A symlink at the top level is copied as what it
+ * points to — the copy is a real file/folder; links nested inside a copied folder stay links.
+ * Returns the new paths.
+ */
+export async function copyEntries(
+  rels: Array<string>,
+  destRel: string,
+): Promise<Array<string>> {
+  const dest = splitRel(destRel)
+  const destPath = dest.join('/')
+  const destAbs = await resolveSafe(destPath)
+  const st = await fs.stat(destAbs).catch(() => null)
+  if (!st?.isDirectory())
+    throw new StorageError('Destination folder not found', 404)
+  const realDest = await fs.realpath(destAbs)
+
+  const copied: Array<string> = []
+  for (const rel of rels) {
+    const src = splitRel(rel)
+    if (src.length === 0) throw new StorageError('Cannot copy the root')
+    const srcPath = src.join('/')
+    const srcName = src[src.length - 1]
+    const fromAbs = await resolveSafe(srcPath)
+    if (!(await exists(fromAbs)))
+      throw new StorageError(`Not found: ${srcPath}`, 404)
+    const realSrc = await fs.realpath(fromAbs).catch(() => null)
+    if (!realSrc) {
+      throw new StorageError(
+        `"${srcName}" is a link whose target is unavailable`,
+        409,
+      )
+    }
+    const srcStat = await fs.stat(realSrc)
+    if (!srcStat.isDirectory() && !srcStat.isFile()) {
+      throw new StorageError(`"${srcName}" cannot be copied`)
+    }
+    if (srcStat.isDirectory() && isInside(realSrc, realDest)) {
+      throw new StorageError('Cannot copy a folder into itself')
+    }
+    // copy between *real* paths: fs.cp checks "into itself" lexically, which misfires when
+    // the destination is reached through a symlink
+    const name = await uniqueName(realDest, srcName)
+    const toAbs = path.join(realDest, name)
+    try {
+      await fs.cp(realSrc, toAbs, {
+        recursive: true,
+        errorOnExist: true,
+        force: false,
+        preserveTimestamps: true,
+      })
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code
+      // the name was taken concurrently: that file isn't ours, leave it alone
+      if (code !== 'ERR_FS_CP_EEXIST' && code !== 'EEXIST') {
+        await fs.rm(toAbs, { recursive: true, force: true }).catch(() => {})
+      }
+      console.error(`[storage] copy "${srcPath}" -> "${destPath}" failed`, err)
+      // fs errors carry absolute host paths: don't send those to the client
+      throw new StorageError(
+        code === 'ENOSPC'
+          ? 'Not enough disk space'
+          : code === 'EACCES' || code === 'EPERM'
+            ? `Permission denied while copying "${srcName}"`
+            : `Could not copy "${srcName}"`,
+        500,
+      )
+    }
+    copied.push(joinRel(destPath, name))
+  }
+  return copied
 }
 
 export async function deleteEntries(rels: Array<string>) {

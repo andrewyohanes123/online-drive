@@ -3,7 +3,8 @@
 A self-hosted, Google-Drive-style file manager.
 
 - **Drag & drop uploads**: files _and whole folders_ (structure is preserved), dropped anywhere on the page. Uploads stream to disk, so large files are fine.
-- **Folders**: create, rename, move, delete, breadcrumbs, filter and sort.
+- **Folders**: create, rename, move, copy, delete, breadcrumbs, filter and sort.
+- **Drag & drop inside the drive**: drag items onto a folder to move them (hold Shift to copy), or onto the floating trash to delete them. Right-click menus, keyboard shortcuts, and **Ctrl/⌘+K search** across the whole drive.
 - **In-browser preview**: images, video and audio (with seeking), PDF, and text/code files.
 - **One-time download links**: every download goes through a single-use link that **only works for a signed-in user** (see below).
 - **Plain storage**: files are stored unencrypted with their real names and folders. The storage directory _is_ the drive, so anything you copy into it shows up in the web UI immediately.
@@ -43,6 +44,27 @@ Pick one fix in `docker-compose.yml` under `volumes:`, then run `docker compose 
    ```
 
 Either way the container runs as uid 1000 (`node`), which needs read access (and write access, to change files) on the target. Otherwise the link shows as unavailable with "permission denied". Fix the ownership or permissions, or set `user:` in the compose file.
+
+## Drag & drop, menus and shortcuts
+
+- **Drag** a file or folder (or the whole selection) onto a folder to **move** it. Drop targets are folder rows and cards, the sidebar tree (collapsed folders open if you hover for a moment) and the parent folders in the breadcrumb. Hold **Shift** while dropping to **copy** instead (Ctrl or Alt also work).
+- While you drag, a **trash** target appears at the bottom of the page. Dropping onto it asks for confirmation, because deleting is permanent.
+- **Copying** never overwrites anything: a name clash gives `report (1).pdf`, so copying into the same folder makes a duplicate. Copying a symbolic link copies what it points to. Links nested inside a copied folder stay links.
+- **Right-click** an item to open its menu, or a selection for bulk actions. Right-click empty space for New folder, Upload and Paste.
+- Native drag & drop is a desktop-browser feature. On touch devices, use the menus (long-press opens the context menu) and the Move button.
+
+| Keys                  | Action                                             |
+| --------------------- | -------------------------------------------------- |
+| Ctrl/⌘+K              | Search every folder by name                        |
+| ?                     | List all shortcuts                                 |
+| Ctrl/⌘+A, Esc         | Select all / clear the selection (or cancel a cut) |
+| Enter, F2             | Open / rename the selected item                    |
+| Delete (⌘+⌫ on a Mac) | Delete the selection (asks first)                  |
+| Ctrl/⌘+X, C, V        | Cut / copy the selection, paste into this folder   |
+| Alt+↑                 | Go to the parent folder                            |
+| Shift+N, Shift+U      | New folder / upload files                          |
+
+Search walks the drive on the server, following symlinked folders but never visiting the same real folder twice. To keep a huge mounted tree from stalling it, it stops after 2.5 s, 50,000 entries or depth 32, and says so when that happens.
 
 ## How the download links work
 
@@ -155,7 +177,10 @@ src/server/           server-only code (*.server.ts are import-protected from th
   storage.server.ts   filesystem access (path-traversal safe; follows symlinks)
   fns/                server functions (auth, users, drive)
 src/routes/
-  _authed/drive.$.tsx the drive UI (folder path = URL splat)
+  _authed/drive.$.tsx the drive UI (folder path = URL splat; ?preview=<name> opens a file)
+src/components/drive/ listing views, menus, search palette (DriveSearch), trash drop target
+src/lib/              client helpers: dnd.ts (drag state + drop targets), clipboard.ts,
+                      drive-ops.ts (move/copy + refresh), shortcuts.ts (key list + guards)
   api/upload.ts       streaming PUT upload
   api/preview.$.ts    inline preview with Range support
   d.$token.ts         the one-time download endpoint

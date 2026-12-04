@@ -17,6 +17,8 @@ import {
 import { useState } from 'react'
 import { LinkBadge } from './FileIcon'
 import { AnchorLink, MenuItemLink } from '#/components/links'
+import { useDropDelegate } from '#/lib/dnd'
+import { useTransfer } from '#/lib/drive-ops'
 import type { FolderNode } from '#/lib/types'
 import { listFolders } from '#/server/fns/drive'
 
@@ -44,6 +46,12 @@ export function DriveBreadcrumbs({ path }: { path: string }) {
   const nextOnPath = (i: number): string | undefined =>
     i + 1 < crumbs.length ? crumbs[i + 1].path : undefined
 
+  // parent crumbs accept dropped entries (move up the tree); the current folder can't
+  const transfer = useTransfer()
+  const dropHandlers = useDropDelegate({
+    onDrop: (dest, mode, drag) => void transfer(drag.paths, dest, mode),
+  })
+
   const collapse = crumbs.length > MAX_VISIBLE
   const hidden = collapse ? crumbs.slice(1, -2) : []
   const tailStart = collapse ? crumbs.length - 2 : 1
@@ -67,9 +75,11 @@ export function DriveBreadcrumbs({ path }: { path: string }) {
           params={{ _splat: c.path }}
           size="lg"
           c="dimmed"
-          className="drive-name"
+          className="drive-name crumb-link"
           maw={200}
           px={4}
+          data-drop-path={c.path}
+          draggable={false}
         >
           {c.label}
         </AnchorLink>
@@ -79,7 +89,12 @@ export function DriveBreadcrumbs({ path }: { path: string }) {
   )
 
   return (
-    <Box component="nav" aria-label="Breadcrumb" style={{ minWidth: 0 }}>
+    <Box
+      component="nav"
+      aria-label="Breadcrumb"
+      style={{ minWidth: 0 }}
+      {...dropHandlers}
+    >
       <Group component="ol" gap={2} wrap="wrap" className="crumbs">
         {item(crumbs[0], 0)}
         {collapse && (

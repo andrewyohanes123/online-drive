@@ -2,13 +2,17 @@ import { ActionIcon, Menu } from '@mantine/core'
 import type { ActionIconProps } from '@mantine/core'
 import {
   IconArrowsMove,
+  IconCopy,
+  IconCut,
   IconDotsVertical,
   IconDownload,
   IconEye,
+  IconFolderOpen,
   IconLink,
   IconPencil,
   IconTrash,
 } from '@tabler/icons-react'
+import { KeyHint } from '#/components/ShortcutsDialog'
 import type { DriveEntry } from '#/lib/types'
 
 export type SortKey = 'name' | 'size' | 'modified'
@@ -23,6 +27,8 @@ export interface EntryActions {
   share: (entry: DriveEntry) => void
   rename: (entry: DriveEntry) => void
   move: (entry: DriveEntry) => void
+  cut: (entry: DriveEntry) => void
+  copy: (entry: DriveEntry) => void
   remove: (entry: DriveEntry) => void
 }
 
@@ -36,11 +42,8 @@ export function EntryMenu({
   actions: EntryActions
   variant?: ActionIconProps['variant']
 }) {
-  const broken = !!entry.broken
-  // a broken link can't be opened/downloaded/moved meaningfully: only rename or remove it
-  const isFile = entry.type === 'file' && !broken
   return (
-    <Menu position="bottom-end" withinPortal shadow="md" width={220}>
+    <Menu position="bottom-end" withinPortal shadow="md" width={230}>
       <Menu.Target>
         <ActionIcon
           variant={variant}
@@ -51,51 +54,101 @@ export function EntryMenu({
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
-        {isFile && (
-          <>
-            <Menu.Item
-              leftSection={<IconEye size={16} />}
-              onClick={() => actions.open(entry)}
-            >
-              Preview
-            </Menu.Item>
-            <Menu.Item
-              leftSection={<IconDownload size={16} />}
-              onClick={() => actions.download(entry)}
-            >
-              Download
-            </Menu.Item>
-            <Menu.Item
-              leftSection={<IconLink size={16} />}
-              onClick={() => actions.share(entry)}
-            >
-              Get one-time link
-            </Menu.Item>
-            <Menu.Divider />
-          </>
-        )}
-        <Menu.Item
-          leftSection={<IconPencil size={16} />}
-          onClick={() => actions.rename(entry)}
-        >
-          Rename
-        </Menu.Item>
-        {!broken && (
-          <Menu.Item
-            leftSection={<IconArrowsMove size={16} />}
-            onClick={() => actions.move(entry)}
-          >
-            Move
-          </Menu.Item>
-        )}
-        <Menu.Item
-          color="red"
-          leftSection={<IconTrash size={16} />}
-          onClick={() => actions.remove(entry)}
-        >
-          Delete
-        </Menu.Item>
+        <EntryMenuItems entry={entry} actions={actions} />
       </Menu.Dropdown>
     </Menu>
+  )
+}
+
+/** Menu items for one entry: used by the ⋮ menu and the right-click menu. */
+export function EntryMenuItems({
+  entry,
+  actions,
+}: {
+  entry: DriveEntry
+  actions: EntryActions
+}) {
+  const broken = !!entry.broken
+  // a broken link can't be opened/downloaded/moved/copied: only rename or remove it
+  const isFile = entry.type === 'file' && !broken
+  const isFolder = entry.type === 'folder'
+  return (
+    <>
+      {isFolder && (
+        <Menu.Item
+          leftSection={<IconFolderOpen size={16} />}
+          rightSection={<KeyHint id="open" />}
+          onClick={() => actions.open(entry)}
+        >
+          Open
+        </Menu.Item>
+      )}
+      {isFile && (
+        <>
+          <Menu.Item
+            leftSection={<IconEye size={16} />}
+            rightSection={<KeyHint id="open" />}
+            onClick={() => actions.open(entry)}
+          >
+            Preview
+          </Menu.Item>
+          <Menu.Item
+            leftSection={<IconDownload size={16} />}
+            onClick={() => actions.download(entry)}
+          >
+            Download
+          </Menu.Item>
+          <Menu.Item
+            leftSection={<IconLink size={16} />}
+            onClick={() => actions.share(entry)}
+          >
+            Get one-time link
+          </Menu.Item>
+        </>
+      )}
+      {!broken && (
+        <>
+          <Menu.Divider />
+          <Menu.Item
+            leftSection={<IconCut size={16} />}
+            rightSection={<KeyHint id="cut" />}
+            onClick={() => actions.cut(entry)}
+          >
+            Cut
+          </Menu.Item>
+          <Menu.Item
+            leftSection={<IconCopy size={16} />}
+            rightSection={<KeyHint id="copy" />}
+            onClick={() => actions.copy(entry)}
+          >
+            Copy
+          </Menu.Item>
+          <Menu.Divider />
+        </>
+      )}
+      <Menu.Item
+        leftSection={<IconPencil size={16} />}
+        rightSection={<KeyHint id="rename" />}
+        onClick={() => actions.rename(entry)}
+      >
+        Rename
+      </Menu.Item>
+      {!broken && (
+        <Menu.Item
+          leftSection={<IconArrowsMove size={16} />}
+          onClick={() => actions.move(entry)}
+        >
+          Move to…
+        </Menu.Item>
+      )}
+      <Menu.Item
+        color="red"
+        leftSection={<IconTrash size={16} />}
+        rightSection={<KeyHint id="delete" />}
+        onClick={() => actions.remove(entry)}
+      >
+        Delete
+      </Menu.Item>
+    </>
   )
 }

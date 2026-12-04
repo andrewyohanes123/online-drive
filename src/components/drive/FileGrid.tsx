@@ -20,6 +20,7 @@ import { EntryMenu } from './EntryMenu'
 import { BrokenLinkInfo, FileIcon, LinkBadge } from './FileIcon'
 import type { EntryActions, SortKey, SortState } from './EntryMenu'
 import { AnchorLink } from '#/components/links'
+import { endDrag, useEntryMarks } from '#/lib/dnd'
 import { previewKind } from '#/lib/file-types'
 import { formatBytes, previewUrl } from '#/lib/format'
 import type { DriveEntry } from '#/lib/types'
@@ -41,6 +42,7 @@ export function FileGrid({
   sort,
   onSortChange,
   actions,
+  onEntryDragStart,
 }: {
   entries: Array<DriveEntry>
   selected: Set<string>
@@ -48,7 +50,9 @@ export function FileGrid({
   sort: SortState
   onSortChange: (s: SortState) => void
   actions: EntryActions
+  onEntryDragStart: (event: React.DragEvent, entry: DriveEntry) => void
 }) {
+  const marks = useEntryMarks()
   const folders = entries.filter((e) => e.type === 'folder')
   const files = entries.filter((e) => e.type === 'file')
   const selectionMode = selected.size > 0
@@ -69,6 +73,13 @@ export function FileGrid({
     selected: selected.has(entry.path),
     selectionMode,
     onToggle: () => toggle(entry.path),
+    dragProps: {
+      ...marks(entry.path),
+      'data-entry-path': entry.path,
+      draggable: true,
+      onDragStart: (e: React.DragEvent) => onEntryDragStart(e, entry),
+      onDragEnd: endDrag,
+    },
   })
 
   return (
@@ -123,6 +134,9 @@ interface CardProps {
   selected: boolean
   selectionMode: boolean
   onToggle: () => void
+  /** drag source attributes + handlers (and render marks) for the card element */
+  dragProps: React.HTMLAttributes<HTMLDivElement> &
+    Record<`data-${string}`, unknown>
 }
 
 function FolderCard({
@@ -131,12 +145,15 @@ function FolderCard({
   selected,
   selectionMode,
   onToggle,
+  dragProps,
 }: CardProps) {
   return (
     <div
+      {...dragProps}
       className="drive-card drive-card--folder"
       data-selected={selected || undefined}
       data-selection-mode={selectionMode || undefined}
+      data-drop-path={entry.path}
     >
       <span className="drive-card-slot">
         <IconFolderFilled size={22} color="var(--mantine-color-yellow-5)" />
@@ -154,6 +171,7 @@ function FolderCard({
         className="drive-card-link"
         underline="never"
         c="var(--mantine-color-text)"
+        draggable={false}
       >
         <Text size="sm" fw={500} className="drive-name" title={entry.name}>
           {entry.name}
@@ -171,9 +189,11 @@ function FileCard({
   selected,
   selectionMode,
   onToggle,
+  dragProps,
 }: CardProps) {
   return (
     <div
+      {...dragProps}
       className="drive-card drive-card--file"
       data-selected={selected || undefined}
       data-selection-mode={selectionMode || undefined}

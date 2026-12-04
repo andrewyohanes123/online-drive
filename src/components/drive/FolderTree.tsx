@@ -10,7 +10,9 @@ import { useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LinkBadge } from './FileIcon'
 import { AnchorLink } from '#/components/links'
+import { useDropDelegate } from '#/lib/dnd'
 import { onDriveChanged } from '#/lib/drive-events'
+import { useTransfer } from '#/lib/drive-ops'
 import type { FolderNode } from '#/lib/types'
 import { listFolders } from '#/server/fns/drive'
 
@@ -26,6 +28,8 @@ function chain(path: string): Array<string> {
 }
 
 const MAX_PATHS_PER_REQUEST = 64
+/** hovering a collapsed folder this long while dragging expands it */
+const SPRING_OPEN_MS = 700
 
 /**
  * Sidebar folder tree. Children are loaded lazily on expand; the branch leading to the
@@ -109,6 +113,24 @@ export function FolderTree({ currentPath }: { currentPath: string | null }) {
     ]
   }, [childrenByPath])
 
+  // drag & drop: every row is a folder target; collapsed folders spring open on hover
+  const transfer = useTransfer()
+  const treeRef = useRef(tree)
+  treeRef.current = tree
+  const springTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(springTimer.current), [])
+  const dropHandlers = useDropDelegate({
+    onDrop: (dest, mode, drag) => void transfer(drag.paths, dest, mode),
+    onHover: (dest) => {
+      clearTimeout(springTimer.current)
+      if (dest === null) return
+      springTimer.current = setTimeout(() => {
+        const value = toValue(dest)
+        if (!treeRef.current.expandedState[value]) treeRef.current.expand(value)
+      }, SPRING_OPEN_MS)
+    },
+  })
+
   // Enter on a focused tree item opens that folder (arrow keys come from Mantine's Tree)
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key !== 'Enter') return
@@ -121,7 +143,7 @@ export function FolderTree({ currentPath }: { currentPath: string | null }) {
   }
 
   return (
-    <>
+    <div {...dropHandlers}>
       <Tree
         data={data}
         tree={tree}
@@ -135,7 +157,7 @@ export function FolderTree({ currentPath }: { currentPath: string | null }) {
       {!('' in childrenByPath) && (
         <Loader size="xs" ml={42} mt={6} aria-label="Loading folders" />
       )}
-    </>
+    </div>
   )
 }
 
@@ -163,6 +185,7 @@ function FolderTreeNode({
       {...elementProps}
       className={`${elementProps.className} tree-row`}
       data-selected={selected || undefined}
+      data-drop-path={path}
     >
       <ActionIcon
         size="sm"
@@ -193,6 +216,7 @@ function FolderTreeNode({
         underline="never"
         tabIndex={-1}
         data-value={node.value}
+        draggable={false}
       >
         <Icon
           size={18}

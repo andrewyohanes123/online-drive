@@ -12,6 +12,7 @@ import { EntryMenu } from './EntryMenu'
 import { BrokenLinkInfo, FileIcon, LinkBadge } from './FileIcon'
 import type { EntryActions, SortKey, SortState } from './EntryMenu'
 import { AnchorLink } from '#/components/links'
+import { endDrag, useEntryMarks } from '#/lib/dnd'
 import { formatBytes, formatDate } from '#/lib/format'
 import type { DriveEntry } from '#/lib/types'
 
@@ -25,6 +26,7 @@ export function FileTable({
   sort,
   onSortChange,
   actions,
+  onEntryDragStart,
 }: {
   entries: Array<DriveEntry>
   selected: Set<string>
@@ -32,7 +34,9 @@ export function FileTable({
   sort: SortState
   onSortChange: (s: SortState) => void
   actions: EntryActions
+  onEntryDragStart: (event: React.DragEvent, entry: DriveEntry) => void
 }) {
+  const marks = useEntryMarks()
   const allSelected =
     entries.length > 0 && entries.every((e) => selected.has(e.path))
   const someSelected = !allSelected && entries.some((e) => selected.has(e.path))
@@ -126,6 +130,14 @@ export function FileTable({
                 className="drive-row"
                 data-selected={isSelected || undefined}
                 data-broken={entry.broken ? true : undefined}
+                data-entry-path={entry.path}
+                data-drop-path={
+                  entry.type === 'folder' ? entry.path : undefined
+                }
+                {...marks(entry.path)}
+                draggable
+                onDragStart={(e) => onEntryDragStart(e, entry)}
+                onDragEnd={endDrag}
                 onDoubleClick={() => actions.open(entry)}
               >
                 <Table.Td>
@@ -150,6 +162,7 @@ export function FileTable({
                         className="drive-name"
                         size="sm"
                         fw={500}
+                        draggable={false}
                       >
                         {entry.name}
                       </AnchorLink>
@@ -162,6 +175,7 @@ export function FileTable({
                         className="drive-name"
                         size="sm"
                         ta="left"
+                        draggable={false}
                       >
                         {entry.name}
                       </Anchor>

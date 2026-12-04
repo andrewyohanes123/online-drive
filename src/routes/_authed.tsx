@@ -3,7 +3,9 @@ import {
   AppShell,
   Avatar,
   Burger,
+  Button,
   Group,
+  Kbd,
   Menu,
   ScrollArea,
   Text,
@@ -13,14 +15,17 @@ import {
   useMantineColorScheme,
 } from '@mantine/core'
 import type { MantineColorScheme } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
+import { useDisclosure, useHotkeys } from '@mantine/hooks'
+import { spotlight } from '@mantine/spotlight'
 import {
   IconCheck,
   IconCloud,
   IconDeviceDesktop,
   IconKey,
+  IconKeyboard,
   IconLogout,
   IconMoon,
+  IconSearch,
   IconSettings,
   IconSun,
   IconUsers,
@@ -36,11 +41,14 @@ import {
 } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { ChangePasswordModal } from '#/components/ChangePasswordModal'
+import { KeyHint, ShortcutsDialog } from '#/components/ShortcutsDialog'
+import { DriveSearch } from '#/components/drive/DriveSearch'
 import { FolderTree } from '#/components/drive/FolderTree'
 import { UploadPanel } from '#/components/drive/UploadPanel'
 import { MenuItemLink } from '#/components/links'
 import { notifyDriveChanged } from '#/lib/drive-events'
 import { notifyError } from '#/lib/errors'
+import { isInOverlay, isTypingTarget, useKeyLabels } from '#/lib/shortcuts'
 import { uploads } from '#/lib/upload'
 import { logout } from '#/server/fns/auth'
 
@@ -72,7 +80,23 @@ function AuthedLayout() {
   const params = useParams({ strict: false })
   const [navOpened, nav] = useDisclosure()
   const [pwOpened, pw] = useDisclosure()
+  const [keysOpened, keysHelp] = useDisclosure()
   const { colorScheme, setColorScheme } = useMantineColorScheme()
+  const { keys } = useKeyLabels()
+
+  // "?" opens the shortcut list (Ctrl/⌘+K is registered by DriveSearch)
+  const openKeysHelp = (e: KeyboardEvent) => {
+    if (isTypingTarget(e.target) || isInOverlay(e.target)) return
+    e.preventDefault()
+    keysHelp.open()
+  }
+  useHotkeys(
+    [
+      ['shift+?', openKeysHelp, { preventDefault: false }],
+      ['?', openKeysHelp, { preventDefault: false }],
+    ],
+    [],
+  )
 
   const onDrive = pathname === '/drive' || pathname.startsWith('/drive/')
   const currentFolder = onDrive ? (params._splat ?? '') : null
@@ -139,6 +163,38 @@ function AuthedLayout() {
           </Group>
 
           <Group gap="xs">
+            <Button
+              variant="default"
+              color="gray"
+              leftSection={<IconSearch size={16} />}
+              rightSection={
+                <Group gap={2} wrap="nowrap">
+                  {keys('search').map((k) => (
+                    <Kbd key={k} size="xs">
+                      {k}
+                    </Kbd>
+                  ))}
+                </Group>
+              }
+              onClick={spotlight.open}
+              visibleFrom="sm"
+              fw={400}
+              c="dimmed"
+              w={240}
+              justify="space-between"
+            >
+              Search drive…
+            </Button>
+            <ActionIcon
+              variant="default"
+              size="lg"
+              aria-label="Search drive"
+              title="Search drive"
+              onClick={spotlight.open}
+              hiddenFrom="sm"
+            >
+              <IconSearch size={18} />
+            </ActionIcon>
             {/* Settings. Menu content renders only when opened, so reading the stored color
                 scheme here cannot cause a hydration mismatch. */}
             <Menu position="bottom-end" shadow="md" width={230}>
@@ -176,6 +232,13 @@ function AuthedLayout() {
                   onClick={pw.open}
                 >
                   Change password
+                </Menu.Item>
+                <Menu.Item
+                  leftSection={<IconKeyboard size={16} />}
+                  rightSection={<KeyHint id="help" />}
+                  onClick={keysHelp.open}
+                >
+                  Keyboard shortcuts
                 </Menu.Item>
                 {user.role === 'admin' && (
                   <>
@@ -228,7 +291,9 @@ function AuthedLayout() {
       </AppShell.Main>
 
       <UploadPanel />
+      <DriveSearch />
       <ChangePasswordModal opened={pwOpened} onClose={pw.close} />
+      <ShortcutsDialog opened={keysOpened} onClose={keysHelp.close} />
     </AppShell>
   )
 }

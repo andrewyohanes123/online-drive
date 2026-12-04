@@ -58,6 +58,23 @@ export const moveEntries = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
+export const copyEntries = createServerFn({ method: 'POST' })
+  .middleware([authMiddleware])
+  .validator(z.object({ paths: relPaths, destination: relPath }))
+  .handler(async ({ data }) => ({
+    paths: await storage.copyEntries(data.paths, data.destination),
+  }))
+
+/** Name search across the whole drive (bounded; see storage.searchEntries). */
+export const searchDrive = createServerFn({ method: 'GET' })
+  .middleware([authMiddleware])
+  .validator(z.object({ query: z.string().trim().min(1).max(200) }))
+  .handler(({ data, context }) =>
+    storage.searchEntries(data.query, {
+      includeLinkTargets: context.user.role === 'admin',
+    }),
+  )
+
 export const deleteEntries = createServerFn({ method: 'POST' })
   .middleware([authMiddleware])
   .validator(z.object({ paths: relPaths }))
